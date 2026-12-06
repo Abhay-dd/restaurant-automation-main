@@ -1,0 +1,51 @@
+# ---------------------------------------------------------------
+# Secrets / environment (backend/.env holds DB password + JWT secret)
+# ---------------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+
+# ---------------------------------------------------------------
+# Demo / dummy data: local only, never pushed
+# ---------------------------------------------------------------
+backend/scripts/seed*.py
+backend/scripts/local/
+**/seed_data/
+**/dummy_data/
+*.dump
+*.sql.gz
+*.backup
+
+# ---------------------------------------------------------------
+# Python / uv
+# ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------
+# Node / Vite (npm is the package manager: package-lock.json is committed)
+# ---------------------------------------------------------------
+node_modules/
+dist/
+yarn.lock
+pnpm-lock.yaml
+npm-debug.log*
+yarn-error.log*
+
+# ---------------------------------------------------------------
+# Logs, OS and editor files
+# ---------------------------------------------------------------
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
