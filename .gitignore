@@ -1,10 +1,11 @@
-git checkout -b develop main
 # ---------------------------------------------------------------
 # Secrets / environment (backend/.env holds DB password + JWT secret)
 # ---------------------------------------------------------------
 .env
 .env.*
 *.pem
+# generated staff passwords to hand out: never committed
+*passwords*.txt
 *.key
 
 # ---------------------------------------------------------------
