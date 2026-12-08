@@ -29,7 +29,9 @@ Do the steps in this order: **1. Render → 2. Vercel → 3. connect the two →
    | Health Check Path | `/docs` (optional) |
 
    The start command runs pending migrations on every start, then the server. `--frozen --no-dev` stops
-   `uv run` from re-syncing and installing the test tools (pytest, ruff) at every start. uv reads
+   `uv run` from re-syncing and installing the test tools (pytest, ruff) at every start. The shorter
+   `uv run alembic upgrade head && uv run python -m app` also works, but each start (including every wake-up
+   on the free plan) then spends time installing those tools. uv reads
    `backend/.python-version` and installs Python 3.12 itself.
 
 3. **Environment** (Render → your service → Environment → Add). Values in `<…>` are yours. Generate secrets
@@ -52,13 +54,14 @@ Do the steps in this order: **1. Render → 2. Vercel → 3. connect the two →
    | `CORS_ORIGINS` | `["https://<your-app>.vercel.app"]` | JSON list; fill in after step 2 |
    | `PUBLIC_APP_URL` | `https://<your-app>.vercel.app` | table QR codes point here; fill in after step 2 |
    | `PUBLIC_API_URL` | `https://<your-backend>.onrender.com` | WhatsApp fetches bill PDFs and sends webhooks here |
-   | `RELOAD` | `false` | |
+   | `HOST` | `0.0.0.0` | listen on all interfaces (the app also does this by itself on Render) |
+   | `RELOAD` | `false` | no auto-restart in production |
+   | `PYTHON_VERSION` | `3.12.8` | Render's Python, used to install uv. The app itself runs on the 3.12 that uv installs from `backend/.python-version` |
    | `JOBS_ENABLED` | `true` | background jobs (WhatsApp key re-checks, data hygiene) |
    | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | `<from Meta>` | only if you use WhatsApp webhooks |
    | `WHATSAPP_BILL_TEMPLATE`, `WHATSAPP_CAMPAIGN_TEMPLATE`, `WHATSAPP_DIRECTIVE_TEMPLATE`, `WHATSAPP_REVIEW_TEMPLATE`, `WHATSAPP_LOYALTY_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG` | `<approved template names>`, `en` | optional |
 
-   **Do not set** `HOST` or `PORT`. Render provides `PORT`, and on Render (`RENDER` is set) the server listens
-   on `0.0.0.0` automatically.
+   **Do not set** `PORT`: Render provides it and the server uses it.
 
    To make secrets on your Mac:
    ```bash
@@ -72,9 +75,18 @@ Do the steps in this order: **1. Render → 2. Vercel → 3. connect the two →
    - `Tenant or user not found`: `DB_USER` is missing the `.<project-ref>` part.
    - `JWT_SECRET is still the development default`: set `JWT_SECRET`.
 
-**Free tier notes.** The service sleeps after about 15 minutes without traffic. The first request after that
-takes up to a minute while it wakes (the app may show a loading error once; refresh). Background jobs only run
-while it is awake. Use a paid instance for a restaurant in daily service.
+## Free plan limits
+
+- **Render free** sleeps after **15 minutes** without traffic. The next request waits up to about a minute
+  while it wakes (the app may show a loading error once; refresh). Background jobs only run while it is awake.
+  Use a paid instance for a restaurant in daily service.
+- **Supabase free** has **no automatic backups**, and a project with no activity for a week can be paused.
+  Make your own backup regularly from your Mac (needs `pg_dump` the same major version as Supabase's
+  Postgres or newer; keep the file private, it holds staff and customer data):
+  ```bash
+  pg_dump -Fc "postgresql://postgres.<project-ref>@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require" \
+    -f restaurant-$(date +%F).dump        # asks for the DB password
+  ```
 
 ---
 
