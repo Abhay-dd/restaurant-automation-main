@@ -34,6 +34,10 @@ export default function WaiterOrders() {
   }, [])
 
   const total = useMemo(() => cart.reduce((s, l) => s + Number(l.price) * l.quantity, 0), [cart])
+  // The table's open tab: every unpaid round on it (guest QR and waiter), billed together on one invoice.
+  const tab = useMemo(() => active.filter((o) => o.table_id === tableId), [active, tableId])
+  const tabTotal = useMemo(() => tab.reduce((s, o) => s + Number(o.total || 0), 0), [tab])
+  const tableLabel = tables.find((t) => t.id === tableId)?.label
 
   const add = (d, chosen) => {
     const p = chosen || portion[d.id] || 'full'
@@ -116,7 +120,18 @@ export default function WaiterOrders() {
             <option value="">Choose table…</option>
             {tables.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
-          {cart.length === 0 && <p className="muted-text">Tap dishes to add them.</p>}
+          {tab.length > 0 && (
+            <div className="tab-summary" aria-live="polite">
+              <p className="small"><strong>Already on table {tableLabel}'s tab</strong> · ₹{tabTotal.toFixed(2)} · new dishes are added to this tab and billed together</p>
+              <ul className="small">
+                {tab.map((o) => (
+                  <li key={o.id}><span className={`badge status-${o.status}`}>{o.status}</span> {o.items.map((i) => `${i.quantity}× ${i.name}${i.portion !== 'full' ? ` (${PORTION_LABEL[i.portion]})` : ''}`).join(', ')}
+                    <span className="muted-text"> · {o.source}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {cart.length === 0 && <p className="muted-text">Tap a dish to add it.</p>}
           <table>
             <tbody>
               {cart.map((l, i) => (
@@ -137,8 +152,9 @@ export default function WaiterOrders() {
             </tbody>
           </table>
           <label className="field-inline"><span className="field-label">Order note · optional</span><input className="note-input" placeholder="e.g. serve together" maxLength={200} value={orderNote} onChange={(e) => setOrderNote(e.target.value)} /></label>
-          <p>Total <strong>₹{total.toFixed(2)}</strong></p>
-          <button disabled={busy || !tableId || cart.length === 0} onClick={send}>{busy ? 'Sending…' : 'Send to kitchen'}</button>
+          <p>{tab.length > 0 ? 'This round' : 'Total'} <strong>₹{total.toFixed(2)}</strong>{tab.length > 0 && <span className="muted-text"> · tab after sending ₹{(tabTotal + total).toFixed(2)}</span>}</p>
+          {!tableId && cart.length > 0 && <p className="small muted-text">Choose the table to send this order.</p>}
+          <button disabled={busy || !tableId || cart.length === 0} onClick={send}>{busy ? 'Sending…' : tab.length > 0 ? `Add to table ${tableLabel}'s tab` : 'Send to kitchen'}</button>
         </div>
         <div>
           {categories.map((c) => {
@@ -154,16 +170,20 @@ export default function WaiterOrders() {
                     const chosen = open.includes(portion[d.id]) ? portion[d.id] : open.includes('full') ? 'full' : open[0]
                     const out = !chosen // nothing orderable: grey tile, no add
                     return (
-                      <div key={d.id} className={`dish-tile ${out ? 'muted' : ''}`}>
+                      // The whole card adds the dish (photo, name, background); the inner button keeps it keyboard-usable.
+                      <div key={d.id} className={`dish-tile ${out ? 'muted' : 'tap-add'}`} onClick={() => { if (!out) add(d, chosen) }}>
                         {d.image_url && <img className="tile-photo" src={d.image_url} alt="" loading="lazy" />}
-                        <button className="dish-add" disabled={out} onClick={() => add(d, chosen)}>
+                        <button className="dish-add" disabled={out}>
                           {d.name}<br /><small>{out ? 'out of stock' : `₹${sizes[chosen]}`}</small>
                         </button>
                         {Object.keys(sizes).length > 1 && !out && (
-                          <div className="portion-pick">
+                          // One tap on a size adds that size (and remembers it for the next tap on the card).
+                          <div className="portion-pick" onClick={(e) => e.stopPropagation()}>
                             {['quarter', 'half', 'full'].filter((p) => sizes[p]).map((p) => (
-                              <button key={p} disabled={!open.includes(p)} title={open.includes(p) ? PORTION_LABEL[p] : `${PORTION_LABEL[p]} out of stock`}
-                                className={!open.includes(p) ? 'chip chip-out' : chosen === p ? 'chip chip-on' : 'chip'} onClick={() => setPortion({ ...portion, [d.id]: p })}>
+                              <button key={p} disabled={!open.includes(p)} title={open.includes(p) ? `Add ${PORTION_LABEL[p]}` : `${PORTION_LABEL[p]} out of stock`}
+                                aria-label={`Add ${d.name}, ${PORTION_LABEL[p]}`}
+                                className={!open.includes(p) ? 'chip chip-out' : chosen === p ? 'chip chip-on' : 'chip'}
+                                onClick={() => { setPortion((cur) => ({ ...cur, [d.id]: p })); add(d, p) }}>
                                 {PORTION_LABEL[p][0]}
                               </button>
                             ))}

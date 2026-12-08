@@ -160,6 +160,7 @@ export const billsApi = {
   summary: (params) => data(client.get('/bills/summary', { params })),
   void: (id, reason) => data(client.post(`/bills/${id}/void`, { reason })),
   sendWhatsApp: (id) => data(client.post(`/bills/${id}/send-whatsapp`)),
+  whatsappStatus: () => data(client.get('/bills/whatsapp-status')), // { connected, reason }: drives "Print bill"
 }
 
 export const financeApi = {

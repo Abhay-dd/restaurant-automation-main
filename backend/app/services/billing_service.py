@@ -132,6 +132,22 @@ async def create_bill(p: Principal, data: BillCreate) -> tuple[dict, bool]:
             raise AppError(422, "MIXED_TABLES", "All orders on a bill must be from the same table")
         table_id = table_id or orders[0].table_id
 
+    # One table session = one invoice: a table's bill must take its whole open tab, never part of it, and not
+    # while dishes are still in the kitchen (else the rest would end up on a second invoice).
+    if table_id:
+        await order_service.lock_table(db, rid, table_id)
+        tab = list(await db.scalars(select(Order).where(
+            Order.restaurant_id == rid, Order.table_id == table_id, Order.status.in_(order_service.ACTIVE))))
+        cooking = [o for o in tab if o.status not in order_service.BILLABLE]
+        if cooking:
+            raise AppError(409, "ORDERS_IN_KITCHEN",
+                           f"{len(cooking)} order(s) on this table are still in the kitchen. Bill the table when "
+                           "they are ready, or cancel them.")
+        left_out = {o.id for o in tab} - {o.id for o in orders}
+        if left_out:
+            raise AppError(409, "TAB_INCOMPLETE",
+                           "This table has more ready orders. Bill all of the table's orders together on one bill.")
+
     lines, sold, subtotal = [], defaultdict(int), 0
     for o in orders:
         for it in o.items:

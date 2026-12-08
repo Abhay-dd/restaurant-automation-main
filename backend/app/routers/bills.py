@@ -6,8 +6,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from app.deps import Principal, require_roles
 from app.models import Role
 from app.schemas.billing import BillCreate, BillOut, BillVoid, ShiftTotals, WhatsAppResult
-from app.schemas.whatsapp import BillMessageOut
-from app.services import billing_service, engagement_service
+from app.schemas.whatsapp import BillMessageOut, WhatsAppSendingStatus
+from app.services import billing_service, engagement_service, whatsapp_config_service
 
 # Blueprint §3.3: Cashier creates and finalizes; Manager too; Owner reads; void is Manager/Owner (decision 4).
 router = APIRouter(prefix="/bills", tags=["billing"])
@@ -46,6 +46,12 @@ async def whatsapp_feed(day: date | None = None, p: Principal = Depends(billers)
     """Cashier interface: today's automated WhatsApp bills with live delivery status (from Meta webhooks).
     Bill messages only; campaigns and staff directives never appear here."""
     return await billing_service.whatsapp_feed(p, day)
+
+
+@router.get("/whatsapp-status", response_model=WhatsAppSendingStatus)
+async def whatsapp_status(p: Principal = Depends(billers)):
+    """Can bills be sent on WhatsApp right now? No: the bill screen switches to printing the receipt."""
+    return await whatsapp_config_service.sending_status(p)
 
 
 @router.get("/{bill_id}/receipt.pdf")

@@ -53,6 +53,18 @@ async def status(p: Principal) -> dict:
     return out
 
 
+async def sending_status(p: Principal) -> dict:
+    """For the cashier's bill screen: can bills go out on WhatsApp right now? Only yes/no and a plain reason,
+    nothing about the key. Drives the "Print bill" fallback, which turns on by itself when this says no."""
+    cfg = await _config(p, p.restaurant.group_id)
+    if not cfg:
+        return {"connected": False, "reason": "WhatsApp is not set up for this restaurant."}
+    if cfg.health == "failing":
+        return {"connected": False,
+                "reason": f"WhatsApp is paused: {cfg.failure_reason or 'the API key was rejected by Meta'}."}
+    return {"connected": True, "reason": None}
+
+
 async def save(p: Principal, api_key: str) -> dict:
     key = api_key.strip()
     if len(key) < 20 or any(c.isspace() for c in key):

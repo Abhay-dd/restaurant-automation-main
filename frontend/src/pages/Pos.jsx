@@ -31,6 +31,10 @@ export default function Pos() {
   const [busy, setBusy] = useState(false)
   const [params] = useSearchParams()
   const key = useRef(newKey()) // one key per payment attempt: a double tap or retry never bills twice
+  // Printed receipt fallback: on by itself whenever WhatsApp can't send bills; the cashier can still flip it.
+  const [wa, setWa] = useState(null) // { connected, reason } from the server
+  const [printChoice, setPrintChoice] = useState(null) // null = follow WhatsApp; true / false = cashier's choice
+  const printBill = printChoice ?? (wa ? !wa.connected : false)
 
   const loadBills = () => Promise.all([billsApi.list().then(setBills), billsApi.summary().then(setTotals),
     ordersApi.openTables().then(setOpenTables)])
@@ -47,7 +51,17 @@ export default function Pos() {
     return () => clearInterval(id)
   }, [])
 
+  // WhatsApp health every minute: if it drops, "Print bill" switches on without anyone noticing the outage.
+  useEffect(() => {
+    const check = () => billsApi.whatsappStatus().then(setWa).catch(() => setWa({ connected: false, reason: 'Could not check WhatsApp.' }))
+    check()
+    const id = setInterval(check, 60000)
+    return () => clearInterval(id)
+  }, [])
+
   const billable = useMemo(() => (tableOrders?.orders || []).filter((o) => o.billable), [tableOrders])
+  // One table session = one invoice: the server refuses a table's bill while any of its rounds is still cooking.
+  const inKitchen = useMemo(() => (tableOrders?.orders || []).filter((o) => !o.billable), [tableOrders])
   const subtotal = useMemo(() => cart.reduce((sum, l) => sum + l.price_paise * l.quantity, 0)
     + billable.reduce((sum, o) => sum + Math.round(Number(o.total) * 100), 0), [cart, billable])
 
@@ -62,9 +76,9 @@ export default function Pos() {
     }
   }
 
-  const add = (d) => {
+  const add = (d, chosen) => {
     setInfo('')
-    const p = portion[d.id] || 'full'
+    const p = chosen || portion[d.id] || 'full'
     const price_paise = Math.round(Number(dishPortions(d)[p]) * 100)
     setCart((c) => {
       const i = c.findIndex((l) => l.dish_id === d.id && l.portion === p && !l.note)
@@ -78,6 +92,10 @@ export default function Pos() {
     setError('')
     setInfo('')
     setBusy(true)
+    // Open the print tab now, inside the click: browsers block tabs opened after an await. It shows the receipt
+    // as soon as the bill exists, and is closed again if the payment fails.
+    const printTab = printBill ? window.open('', '_blank') : null
+    if (printTab) printTab.document.title = 'Preparing receipt…'
     try {
       const bill = await billsApi.create({
         order_ids: billable.map((o) => o.id),
@@ -94,10 +112,15 @@ export default function Pos() {
       setCart([])
       setForm({ ...form, customer_phone: '', customer_name: '', whatsapp_consent: false, discount: '', table_id: '' })
       setTableOrders(null)
-      toast(`Bill ${bill.bill_no} paid · ₹${bill.total} (${bill.payment_mode}). Stock deducted.`
-        + (bill.customer_phone ? ' Sending the PDF bill on WhatsApp…' : ''))
+      const receipt = whatsappApi.receiptUrl(bill.id)
+      if (printTab) printTab.location.href = receipt // 80 mm receipt PDF: print it from the browser's viewer
+      const sending = bill.customer_phone && wa?.connected ? ' Sending the PDF bill on WhatsApp…' : ''
+      const printing = printBill ? (printTab ? ' Receipt opened for printing.' : ' Tap Print receipt to print it.') : ''
+      toast(`Bill ${bill.bill_no} paid · ₹${bill.total} (${bill.payment_mode}). Stock deducted.${sending}${printing}`, 'ok',
+        printBill || !wa?.connected ? { action: { label: 'Print receipt', run: () => window.open(receipt, '_blank') } } : {})
       await loadBills()
     } catch (err) {
+      printTab?.close()
       setError(errorMessage(err)) // same key on retry, so trying again is always safe
     } finally {
       setBusy(false)
@@ -193,7 +216,7 @@ export default function Pos() {
        onChange={(e) => setForm({ ...form, discount: e.target.value })} /></label>
           )}
           <div className="inline-form" style={{ marginTop: 8 }}>
-            <label className="field-inline"><span className="field-label">Customer phone</span><input placeholder="10-digit mobile" value={form.customer_phone} onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} /></label>
+            <label className="field-inline"><span className="field-label">Customer phone</span><input placeholder="10-digit mobile" inputMode="tel" autoComplete="off" value={form.customer_phone} onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} /></label>
             <label className="field-inline"><span className="field-label">Name · optional</span><input value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} /></label>
             <label className="switch small">
               <input type="checkbox" checked={form.whatsapp_consent} disabled={!form.customer_phone}
@@ -207,7 +230,15 @@ export default function Pos() {
                 <input type="radio" name="mode" checked={form.payment_mode === m} onChange={() => setForm({ ...form, payment_mode: m })} /> {m.toUpperCase()}
               </label>
             ))}
-            <button disabled={busy || (cart.length === 0 && billable.length === 0)} onClick={pay}>{busy ? 'Saving…' : 'Complete payment'}</button>
+            <label className={`switch print-toggle ${printBill ? 'on' : ''}`}>
+              <input type="checkbox" checked={printBill} onChange={(e) => setPrintChoice(e.target.checked)} />
+              <Icon name="pos" size={16} /> Print physical bill (PDF)
+            </label>
+            {wa && !wa.connected && (
+              <p className="small warn-note" role="status">{wa.reason} The customer's phone is still saved; print the receipt for them.</p>
+            )}
+            {inKitchen.length > 0 && <p className="small error" role="status">Table {tableOrders.table_label} still has {inKitchen.length} order{inKitchen.length === 1 ? '' : 's'} in the kitchen. The whole tab goes on one bill: wait until {inKitchen.length === 1 ? 'it is' : 'they are'} ready, or cancel {inKitchen.length === 1 ? 'it' : 'them'} on the Floor.</p>}
+            <button disabled={busy || inKitchen.length > 0 || (cart.length === 0 && billable.length === 0)} onClick={pay}>{busy ? 'Saving…' : printBill ? 'Complete payment & print' : 'Complete payment'}</button>
           </div>
         </div>
         <div>
@@ -222,14 +253,15 @@ export default function Pos() {
                     const sizes = dishPortions(d)
                     const chosen = portion[d.id] || 'full'
                     return (
-                      <div key={d.id} className="dish-tile">
-                        <button className="dish-add" onClick={() => add(d)} title={d.available ? '' : 'Marked sold out'}>
+                      <div key={d.id} className="dish-tile tap-add" onClick={() => add(d, chosen)}>
+                        <button className="dish-add" title={d.available ? '' : 'Marked sold out'}>
                           {d.name}<br /><small>₹{sizes[chosen]}{!d.available && ' · sold out'}</small>
                         </button>
                         {Object.keys(sizes).length > 1 && (
-                          <div className="portion-pick">
+                          <div className="portion-pick" onClick={(e) => e.stopPropagation()}>
                             {['quarter', 'half', 'full'].filter((p) => sizes[p]).map((p) => (
-                              <button key={p} className={chosen === p ? 'chip chip-on' : 'chip'} onClick={() => setPortion({ ...portion, [d.id]: p })}>
+                              <button key={p} className={chosen === p ? 'chip chip-on' : 'chip'} aria-label={`Add ${d.name}, ${PORTION_LABEL[p]}`}
+                                onClick={() => { setPortion((cur) => ({ ...cur, [d.id]: p })); add(d, p) }}>
                                 {PORTION_LABEL[p][0]}
                               </button>
                             ))}

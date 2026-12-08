@@ -101,7 +101,16 @@ async def _labels(db: AsyncSession, restaurant_id: UUID) -> dict[UUID, str]:
     )).all())
 
 
+async def lock_table(db: AsyncSession, restaurant_id: UUID, table_id: UUID) -> None:
+    """Serialise everything that changes a table's tab (new orders, the bill) on the table row, so an order
+    placed while the bill is being paid either lands on that bill's tab first or starts the next one."""
+    await db.execute(select(DiningTable.id)
+                     .where(DiningTable.id == table_id, DiningTable.restaurant_id == restaurant_id)
+                     .with_for_update())
+
+
 async def _save(db: AsyncSession, order: Order, items: list[OrderItem], restaurant_id: UUID, key: str) -> Order:
+    await lock_table(db, restaurant_id, order.table_id)
     db.add(order)
     try:
         await db.flush()

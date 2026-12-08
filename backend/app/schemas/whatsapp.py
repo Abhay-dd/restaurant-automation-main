@@ -142,3 +142,8 @@ class InboxItemOut(Out):
 class AckOut(Out):
     id: UUID
     acknowledged_at: datetime
+
+
+class WhatsAppSendingStatus(Out):
+    connected: bool
+    reason: str | None = None
