@@ -4,6 +4,12 @@ import { authApi, staffApi } from '../api/services'
 
 const AuthContext = createContext(null)
 
+// Pages that never need the current session on load: the login page gets it from the sign-in response itself,
+// and guest pages (table QR menu, public bill) have no staff session at all. Skipping /auth/me there avoids a
+// pointless request and a 401 in the logs on every visit.
+const NO_SESSION_CHECK = /^\/(login\/?$|r\/|b\/)/
+const needsSessionCheck = (path) => !NO_SESSION_CHECK.test(path)
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null) // { user, role, restaurant, group }
   const [loading, setLoading] = useState(true)
@@ -14,6 +20,12 @@ export function AuthProvider({ children }) {
       setSession(null)
       setNotice(code === 'RESTAURANT_SUSPENDED' ? "This restaurant's access is suspended." : '')
     })
+    // Restoring a session (page refresh, opening a bookmarked staff page) still asks the server: the cookie is
+    // httpOnly, so only the server can tell whether it is valid.
+    if (!needsSessionCheck(window.location.pathname)) {
+      setLoading(false)
+      return
+    }
     authApi
       .me()
       .then(setSession)

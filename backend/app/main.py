@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.db import engine
 from app.db_check import DatabaseUnavailable, check_database
-from app.errors import AppError, register_error_handlers
+from app.errors import AppError, register_crash_logging, register_error_handlers
 from app.routers import (
     admin,
     auth,
@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
             raise AppError(503, "DB_UNAVAILABLE", "Database is not reachable") from exc
         return {"status": "ok", "database": "ok"}
 
+    register_crash_logging(app)  # added last = outermost: times every request and logs unexpected crashes
     return app
 
 
