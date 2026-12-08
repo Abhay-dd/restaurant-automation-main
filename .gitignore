@@ -6,6 +6,7 @@
 *.pem
 # generated staff passwords to hand out: never committed
 *passwords*.txt
+login-sheet*.md
 *.key
 
 # ---------------------------------------------------------------
