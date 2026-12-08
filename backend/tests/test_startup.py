@@ -91,3 +91,20 @@ def test_url_is_built_from_parts_and_escapes_password():
     s = Settings(DB_HOST="db.local", DB_PORT=6543, DB_USER="postgres", DB_PASSWORD="p@ss:w/rd", DB_NAME="restaurant")
     assert s.database_url == "postgresql+asyncpg://postgres:p%40ss%3Aw%2Frd@db.local:6543/restaurant"
     assert s.sync_database_url.startswith("postgresql+psycopg://postgres:p%40ss%3Aw%2Frd@db.local:6543/")
+
+
+def test_ssl_setting_adds_the_right_parameter_for_each_driver():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    parts = dict(DB_HOST="db.example", DB_PORT=5432, DB_USER="u", DB_PASSWORD="pw", DB_NAME="postgres")
+    s = Settings(**parts, DB_SSL="require")
+    assert s.database_url.endswith("@db.example:5432/postgres?ssl=require")  # asyncpg (app)
+    assert s.sync_database_url.endswith("@db.example:5432/postgres?sslmode=require")  # psycopg (Alembic)
+    for off in ("", "disable", " Disable "):
+        s = Settings(**parts, DB_SSL=off)
+        assert "?" not in s.database_url and "?" not in s.sync_database_url  # local Docker: no SSL
+    with pytest.raises(ValidationError):
+        Settings(**parts, DB_SSL="yes")

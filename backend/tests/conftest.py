@@ -16,6 +16,7 @@ os.environ.update(
     DB_USER=os.environ.get("TEST_DB_USER", os.environ.get("USER", "postgres")),
     DB_PASSWORD=os.environ.get("TEST_DB_PASSWORD", ""),
     DB_NAME=os.environ.get("TEST_DB_NAME", "restaurant_test"),
+    DB_SSL=os.environ.get("TEST_DB_SSL", ""),  # never inherit DB_SSL=require from a hosted-database .env
     JWT_SECRET="test-secret-test-secret-test-secret-123",
     COOKIE_SECURE="false",
     BCRYPT_ROUNDS="4",

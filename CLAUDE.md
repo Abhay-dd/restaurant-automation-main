@@ -123,6 +123,7 @@ routers (auth, role check, call service) → services (all business rules + tran
     - Demo loader: master `demo_hospitality_master` / `owner` (password123 there); Curry House sub-owner `chowner`.
     - Migration: an existing non-master outlet owner in a chain became that outlet's sub-owner (earliest per outlet; further ones deactivated). Purge deletes scopes (tenant table) and sub-owner rows.
   - Not built yet: websockets (polling is used), GST, owner restaurant switcher (owners log in per restaurant code).
+- **Hosted database (Supabase)**: optional `DB_SSL` in `backend/.env` (empty/`disable` = off for local Docker; `require` for Supabase; `verify-ca`/`verify-full` also accepted). `config._db_url` adds `?ssl=` (asyncpg, app) or `?sslmode=` (psycopg, Alembic). Use Supabase's **Session pooler** (port 5432, IPv4, prepared statements OK); not the transaction pooler (6543). Tests force `DB_SSL` off (`TEST_DB_SSL`), so they never touch the hosted DB. Local Docker settings are kept in `backend/.env.local-docker` (git-ignored). `scripts/create_super_admin.py` (committed) creates the first super admin only; `scripts/set_db_password.py` writes DB_PASSWORD into .env from a hidden prompt. 869 tests.
 - Decided (blueprint): stock is deducted when the cashier finalizes the bill, not on order approval. Kitchen statuses are `pending`/`cooking`/`ready`/`served` (v3). Notes are item- and order-level, never priced. Force-stop also blocks guest QR routes. Step 2 seeds blueprint §4's 6-item menu.
 
 ## Commands
@@ -139,6 +140,8 @@ uv sync                                          # create/update .venv (Python 3
 uv add <pkg>   /   uv add --dev <pkg>            # add a dependency (updates pyproject.toml + uv.lock)
 uv run alembic upgrade head                      # migrate
 uv run alembic revision -m "002 ..."             # new migration (tenant tables: restaurant_id NOT NULL + index)
+uv run python -m scripts.create_super_admin      # first super admin on the DB in .env (asks email + hidden password; no-op if one exists)
+cp .env.local-docker .env                        # switch to local Docker Postgres (keep a Supabase copy, e.g. .env.supabase, both git-ignored)
 uv run python -m scripts.seed                    # demo data (LOCAL ONLY: scripts/seed*.py is git-ignored, never commit dummy data)
 uv run python -m scripts.seed_demo_month generate   # 30-day demo dataset -> seed_data/demo_month.json (LOCAL ONLY, git-ignored)
 uv run python -m scripts.seed_demo_month load [--replace]   # replay it through the API into the DB in .env (asks first)

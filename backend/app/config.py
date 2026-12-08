@@ -1,7 +1,10 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
+
+SSL_MODES = {"", "disable", "require", "verify-ca", "verify-full"}
 
 
 class Settings(BaseSettings):
@@ -20,6 +23,9 @@ class Settings(BaseSettings):
     DB_PASSWORD: str = ""
     DB_NAME: str = "restaurant"
     DB_STARTUP_TIMEOUT: float = 5.0  # seconds to reach the database at startup before giving up
+    # SSL to the database: empty/"disable" = off (local Docker), "require" for hosted Postgres such as Supabase,
+    # "verify-ca" / "verify-full" to also check the server certificate. Applied to the app and to Alembic.
+    DB_SSL: str = ""
 
     JWT_SECRET: str = "dev-secret-change-me-dev-secret-change-me"
     JWT_ALGORITHM: str = "HS256"
@@ -72,8 +78,18 @@ class Settings(BaseSettings):
     WHATSAPP_VERIFY_TOKEN: str = ""
     WHATSAPP_APP_SECRET: str = ""
 
+    @field_validator("DB_SSL")
+    @classmethod
+    def _check_ssl(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in SSL_MODES:
+            raise ValueError(f"DB_SSL must be empty or one of: {', '.join(sorted(SSL_MODES - {''}))}")
+        return "" if v == "disable" else v
+
     def _db_url(self, driver: str) -> str:
         # URL.create escapes special characters in the password (@, :, / ...) correctly.
+        # SSL goes in the query string: asyncpg reads `ssl`, psycopg (libpq) reads `sslmode`.
+        query = {("ssl" if "asyncpg" in driver else "sslmode"): self.DB_SSL} if self.DB_SSL else {}
         url = URL.create(
             drivername=driver,
             username=self.DB_USER,
@@ -81,6 +97,7 @@ class Settings(BaseSettings):
             host=self.DB_HOST,
             port=self.DB_PORT,
             database=self.DB_NAME,
+            query=query,
         )
         return url.render_as_string(hide_password=False)
 

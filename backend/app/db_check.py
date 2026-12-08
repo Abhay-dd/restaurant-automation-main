@@ -28,6 +28,6 @@ async def check_database(engine: AsyncEngine, max_wait: float) -> None:
         return
     raise DatabaseUnavailable(
         f"Database is not running or not reachable at {where} ({reason}). "
-        "Start Postgres (Docker Desktop) and check DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME "
+        "Start Postgres (Docker Desktop) and check DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME / DB_SSL "
         "in .env. Server not started."
     )

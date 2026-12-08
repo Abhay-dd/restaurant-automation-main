@@ -133,6 +133,7 @@ DB_USER=postgres
 DB_PASSWORD=<your postgres password>
 DB_NAME=restaurant
 DB_STARTUP_TIMEOUT=5
+DB_SSL=                 # empty for local Docker; require for Supabase (Session pooler, port 5432)
 JWT_SECRET=<openssl rand -hex 32>
 JWT_EXPIRE_MINUTES=720
 COOKIE_NAME=rt_session
