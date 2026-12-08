@@ -18,8 +18,11 @@ def restaurant_body(**kw):
 
 async def test_groups_crud(world, login):
     c = await login(None, "super_admin")
+    r = await c.post(f"{ADMIN}/groups", json={"name": "Coastal Chain", "owner": {"username": "coast"}})
+    assert r.status_code == 422  # credentials are never typed in
     r = await c.post(f"{ADMIN}/groups", json={"name": "Coastal Chain"})
-    assert r.status_code == 201
+    assert r.status_code == 201  # every chain has a master owner of record from the start, with generated access
+    assert r.json()["master_credentials"]["login_id"] == "coastal_chain_master"
     gid = r.json()["id"]
     names = [g["name"] for g in (await c.get(f"{ADMIN}/groups")).json()]
     assert names == ["Coastal Chain", "Group G"]
@@ -40,12 +43,14 @@ async def test_create_restaurant_with_owner_who_can_log_in(world, login, anon):
     assert r.status_code == 200 and r.json()["role"] == "owner"
 
 
-async def test_create_restaurant_in_existing_group(world, login):
+async def test_chain_outlets_never_get_an_owner_of_their_own(world, login):
+    """Unified master owner: an outlet is added from the chain (it reports to the master), never with its own
+    owner through the restaurant form."""
     c = await login(None, "super_admin")
     r = await c.post(f"{ADMIN}/restaurants", json=restaurant_body(group_id=str(world.group_id)))
-    assert r.json()["group_id"] == str(world.group_id)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "USE_CHAIN_OUTLETS"
     listed = (await c.get(f"{ADMIN}/restaurants", params={"group_id": str(world.group_id)})).json()
-    assert {x["slug"] for x in listed} == {"rest-a", "rest-b", "dosa-corner"}
+    assert {x["slug"] for x in listed} == {"rest-a", "rest-b"}
 
 
 @pytest.mark.parametrize(
@@ -119,7 +124,8 @@ async def test_reset_owner_password(world, login, anon):
     owner_session = await login("A", "owner")
     admin = await login(None, "super_admin")
     rid = world.restaurants["A"]
-    r = await admin.post(f"{ADMIN}/restaurants/{rid}/owner/reset-password", json={"password": "admin-set-1"})
+    r = await admin.post(f"{ADMIN}/restaurants/{rid}/owner/reset-password",
+                         json={"password": "admin-set-1", "user_id": str(world.users[("A", "owner")])})
     assert r.status_code == 204
     assert (await owner_session.get(ME)).status_code == 401
     r = await anon.post(
@@ -129,10 +135,7 @@ async def test_reset_owner_password(world, login, anon):
 
 
 async def test_reset_owner_password_with_two_owners_needs_user_id(world, login):
-    owner = await login("A", "owner")
-    await owner.post(
-        "/api/v1/staff", json={"name": "Co Owner", "username": "coowner", "password": "co-owner-1", "role": "owner"}
-    )
+    # A chain outlet has two owners: the chain's master and the outlet's sub-owner.
     admin = await login(None, "super_admin")
     url = f"{ADMIN}/restaurants/{world.restaurants['A']}/owner/reset-password"
     r = await admin.post(url, json={"password": "admin-set-1"})
@@ -146,3 +149,37 @@ async def test_unknown_restaurant_and_group(world, login):
     zero = "00000000-0000-0000-0000-000000000000"
     assert (await admin.get(f"{ADMIN}/restaurants/{zero}")).status_code == 404
     assert (await admin.patch(f"{ADMIN}/groups/{zero}", json={"active": False})).status_code == 404
+
+
+# ---------- blueprint v2 §4.3: subscription record + audit log ----------
+
+async def test_force_stop_and_activate_are_audited_with_reason(world, login):
+    c = await login(None, "super_admin")
+    rid = world.restaurants["A"]
+    await c.patch(f"/api/v1/admin/restaurants/{rid}", json={"active": False, "reason": "Unpaid November"})
+    await c.patch(f"/api/v1/admin/restaurants/{rid}", json={"active": True})
+    await c.patch(f"/api/v1/admin/groups/{world.group_id}", json={"active": False, "reason": "Chain paused"})
+    rows = (await c.get("/api/v1/admin/audit")).json()
+    assert [(r["action"], r["entity"]) for r in rows] == [
+        ("force_stop", "group"), ("activate", "restaurant"), ("force_stop", "restaurant")
+    ]
+    assert rows[2]["detail"]["reason"] == "Unpaid November" and rows[2]["restaurant_id"] == str(rid)
+    assert all(r["actor_id"] == str(world.super_admin_id) for r in rows)
+    only_a = (await c.get("/api/v1/admin/audit", params={"restaurant_id": str(rid)})).json()
+    assert len(only_a) == 2
+
+
+async def test_subscription_record_is_stored_but_never_auto_stops(world, login):
+    """Decision 6: record plan and paid-until; stopping stays a manual super admin action."""
+    c = await login(None, "super_admin")
+    rid = world.restaurants["A"]
+    body = {"subscription_plan": "basic", "paid_until": "2020-01-31", "subscription_note": "Paid by UPI"}
+    r = await c.patch(f"/api/v1/admin/restaurants/{rid}", json=body)
+    assert r.status_code == 200
+    assert r.json()["subscription_plan"] == "basic" and r.json()["paid_until"] == "2020-01-31"
+    assert r.json()["active"] is True
+    staff = await login("A", "waiter")  # paid_until in the past, still works
+    assert (await staff.get("/api/v1/auth/me")).status_code == 200
+    rows = (await c.get("/api/v1/admin/audit")).json()
+    assert rows[0]["action"] == "subscription_update" and rows[0]["detail"]["subscription_plan"] == "basic"
+    assert (await c.patch(f"/api/v1/admin/restaurants/{rid}", json={"paid_until": "not-a-date"})).status_code == 422

@@ -16,6 +16,11 @@ class ChangePasswordIn(Strict):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class ProfileUpdate(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    phone: str | None = None
+
+
 class UserBrief(Out):
     id: UUID
     name: str
@@ -40,3 +45,17 @@ class SessionOut(Out):
     restaurant: RestaurantBrief | None
     group: GroupBrief | None
     on_duty: bool | None = None  # caller's own shift status (None for super admin)
+
+
+class OutletChoice(Out):
+    """An outlet of the caller's own chain where they hold an active membership (outlet switcher)."""
+
+    id: UUID
+    name: str
+    slug: str
+    role: str
+    current: bool
+
+
+class SwitchOutletIn(Strict):
+    restaurant_id: UUID

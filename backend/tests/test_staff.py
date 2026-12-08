@@ -16,7 +16,8 @@ async def test_list_staff_only_own_restaurant(world, login):
     r = await c.get(STAFF)
     assert r.status_code == 200
     ids = {s["user_id"] for s in r.json()}
-    assert ids == {str(world.users[("A", role)]) for role in ("waiter", "kitchen", "cashier", "manager", "owner")}
+    assert ids == {str(world.users[("A", role)]) for role in ("waiter", "kitchen", "cashier", "manager", "owner")} | {
+        str(world.master_id)}  # the chain's master owner holds access to every outlet
     assert r.json()[0]["role"] == "owner"  # owners first
 
 
@@ -177,3 +178,79 @@ async def test_super_admin_has_no_shift(world, login):
     c = await login(None, "super_admin")
     assert (await c.patch(f"{STAFF}/me/duty", json={"on_duty": True})).status_code == 403
     assert (await c.get("/api/v1/auth/me")).json()["on_duty"] is None
+
+
+# ---------- blueprint v2: §3.2 who creates whom, §3.3 matrix, §5.1 shifts + audit ----------
+
+@pytest.mark.parametrize("role", ["waiter", "kitchen", "cashier"])
+async def test_owner_manages_floor_staff_but_not_other_owners(world, login, role):
+    c = await login("A", "owner")
+    uid = world.users[("A", role)]
+    assert (await c.post(STAFF, json=new_staff(role=role))).status_code == 201
+    assert (await c.patch(f"{STAFF}/{uid}", json={"name": "Edited"})).json()["name"] == "Edited"
+    assert (await c.patch(f"{STAFF}/{uid}/duty", json={"on_duty": True})).json()["on_duty"] is True
+    assert (await c.post(f"{STAFF}/{uid}/reset-password", json={"password": "owner-set-1"})).status_code == 204
+    assert (await c.post(STAFF, json=new_staff(username="own2", role="owner"))).status_code == 403
+
+
+async def test_owner_manages_managers(world, login, anon):
+    c = await login("A", "owner")
+    mid = world.users[("A", "manager")]
+    r = await c.patch(f"{STAFF}/{mid}", json={"name": "Floor Boss"})
+    assert r.status_code == 200 and r.json()["name"] == "Floor Boss"
+    assert (await c.post(f"{STAFF}/{mid}/reset-password", json={"password": "boss-pass-1"})).status_code == 204
+    body = {"identifier": "manager", "restaurant_slug": "rest-a", "password": "boss-pass-1"}
+    assert (await anon.post("/api/v1/auth/login", json=body)).status_code == 200
+    assert (await c.patch(f"{STAFF}/{mid}", json={"active": False})).status_code == 200
+
+
+async def test_manager_cannot_toggle_another_managers_shift(world, login):
+    owner = await login("A", "owner")
+    other = (await owner.post(STAFF, json=new_staff(username="mgr2", role="manager"))).json()["user_id"]
+    c = await login("A", "manager")
+    assert (await c.patch(f"{STAFF}/{other}/duty", json={"on_duty": True})).status_code == 403
+
+
+async def test_shift_history_records_every_change(world, login):
+    c = await login("A", "manager")
+    waiter = world.users[("A", "waiter")]
+    await c.patch(f"{STAFF}/{waiter}/duty", json={"on_duty": True})
+    await c.patch(f"{STAFF}/{waiter}/duty", json={"on_duty": True})  # no change -> no row
+    w = await login("A", "waiter")
+    await w.patch(f"{STAFF}/me/duty", json={"on_duty": False})
+    rows = (await c.get(f"{STAFF}/shifts", params={"user_id": str(waiter)})).json()
+    assert [r["status"] for r in rows] == ["offline", "online"]
+    assert rows[0]["changed_by"] == str(waiter) and rows[1]["changed_by"] == str(world.users[("A", "manager")])
+    # B sees none of it
+    b = await login("B", "manager")
+    assert (await b.get(f"{STAFF}/shifts")).json() == []
+
+
+async def test_deactivating_online_staff_logs_offline(world, login):
+    c = await login("A", "manager")
+    waiter = world.users[("A", "waiter")]
+    await c.patch(f"{STAFF}/{waiter}/duty", json={"on_duty": True})
+    await c.patch(f"{STAFF}/{waiter}", json={"active": False})
+    rows = (await c.get(f"{STAFF}/shifts")).json()
+    assert rows[0]["status"] == "offline" and rows[0]["user_id"] == str(waiter)
+
+
+async def test_last_login_and_created_by(world, login):
+    c = await login("A", "manager")
+    me = (await c.get(f"{STAFF}/{world.users[('A', 'manager')]}")).json()
+    assert me["last_login_at"] is not None
+    new = (await c.post(STAFF, json=new_staff())).json()
+    assert new["last_login_at"] is None
+
+
+async def test_staff_changes_are_audited(world, login):
+    c = await login("A", "manager")
+    uid = (await c.post(STAFF, json=new_staff())).json()["user_id"]
+    await c.patch(f"{STAFF}/{uid}", json={"role": "kitchen"})
+    await c.post(f"{STAFF}/{uid}/reset-password", json={"password": "another-pass-1"})
+    await c.patch(f"{STAFF}/{uid}", json={"active": False})
+    admin = await login(None, "super_admin")
+    rows = (await admin.get("/api/v1/admin/audit", params={"restaurant_id": str(world.restaurants["A"])})).json()
+    actions = [r["action"] for r in rows if r["entity_id"] == uid]
+    assert actions == ["staff.deactivate", "staff.reset_password", "staff.role_change", "staff.create"]
+    assert all(r["actor_id"] == str(world.users[("A", "manager")]) for r in rows if r["entity_id"] == uid)

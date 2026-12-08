@@ -33,16 +33,25 @@ export function AuthProvider({ children }) {
     setSession(null)
   }
 
+  // Continue at another outlet of the same chain (no new sign-in). Reload so every screen loads that outlet's data.
+  const switchOutlet = async (restaurantId) => {
+    await authApi.switchOutlet(restaurantId)
+    window.location.reload()
+  }
+
   // Blueprint §2: staff start/end their own shift
   const setOnDuty = async (onDuty) => {
     const me = await staffApi.setOwnDuty(onDuty)
     setSession((s) => ({ ...s, on_duty: me.on_duty }))
   }
 
+  // After editing your own profile: keep shift state, take the rest from the server's answer.
+  const refreshSession = (s) => setSession((cur) => ({ ...s, on_duty: cur?.on_duty ?? s.on_duty }))
+
   const hasRole = useCallback((...roles) => !!session && roles.includes(session.role), [session])
 
   return (
-    <AuthContext.Provider value={{ session, user: session?.user, loading, notice, login, logout, hasRole, setOnDuty }}>
+    <AuthContext.Provider value={{ session, user: session?.user, loading, notice, login, logout, hasRole, setOnDuty, refreshSession, switchOutlet }}>
       {children}
     </AuthContext.Provider>
   )

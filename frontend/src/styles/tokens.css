@@ -1,0 +1,194 @@
+/* =====================================================================
+   Design tokens  ·  tier 1 = global (raw values)  ·  tier 2 = alias (semantic)
+   Components use ONLY alias tokens, so light / dark is a token swap.
+
+   SURFACE GOVERNANCE (no other background colours are allowed anywhere):
+     --bg-canvas            the app background behind everything (html, body)
+     --bg-surface           cards, tables, forms, the sidebar  (separated from the canvas by a hairline border)
+     --bg-surface-elevated  things that float above the page: drawers, popovers, skip link (border + shadow)
+     --bg-surface-subtle    recessed areas: table headers, KDS columns, disabled controls, code
+     --bg-surface-hover     hover / pressed state of a row or item on any surface
+     --bg-overlay           scrim behind an open drawer
+     --bg-hero              the login brand panel (always dark, white text)
+   Separation is by --border-hairline (1px #E7E5E4 in light) plus --shadow-xs; never by heavy shadows or clashing fills.
+   THEME "Saffron" (docs/design/mood.md): white canvas, warm stone neutrals, one saffron brand hue.
+   Status hues are chosen to stay distinct from saffron: warning = yellow, danger = rose/crimson.
+   Contrast (WCAG 2.2 AA): every text pair below is >= 4.5:1, UI borders >= 3:1.
+   ===================================================================== */
+:root {
+  /* ---- global: brand "saffron" (warm, appetising, hospitality) ---- */
+  --brand-50: #fff7ed; --brand-100: #ffedd5; --brand-200: #fed7aa; --brand-300: #fdba74;
+  --brand-400: #fb923c; --brand-500: #f97316; --brand-600: #ea580c; --brand-700: #c2410c;
+  --brand-800: #9a3412; --brand-900: #7c2d12; --brand-950: #431407;
+  /* ---- global: warm neutral "gray" (stone) ---- */
+  --gray-0: #ffffff; --gray-25: #fdfcfb; --gray-50: #fafaf9; --gray-100: #f5f5f4; --gray-200: #e7e5e4;
+  --gray-300: #d6d3d1; --gray-400: #a8a29e; --gray-500: #78716c; --gray-600: #57534e; --gray-700: #44403c;
+  --gray-800: #292524; --gray-850: #221e1b; --gray-900: #1c1917; --gray-950: #0f0d0b;
+  /* ---- global: semantic hues (warning = yellow, danger = rose: kept apart from saffron) ---- */
+  --green-50: #f0fdf4; --green-100: #dcfce7; --green-300: #86efac; --green-400: #4ade80; --green-700: #15803d; --green-800: #166534;
+  --yellow-50: #fefce8; --yellow-100: #fef9c3; --yellow-300: #fde047; --yellow-400: #facc15; --yellow-700: #a16207; --yellow-800: #854d0e;
+  --rose-50: #fff1f2; --rose-100: #ffe4e6; --rose-300: #fda4af; --rose-400: #fb7185; --rose-700: #be123c; --rose-800: #9f1239;
+  --red-700: #b91c1c;
+  --blue-50: #eff6ff; --blue-100: #dbeafe; --blue-300: #93c5fd; --blue-400: #60a5fa; --blue-700: #1d4ed8; --blue-800: #1e40af;
+  --violet-100: #ede9fe; --violet-300: #c4b5fd; --violet-700: #6d28d9;
+
+  /* ---- type ---- */
+  /* Inter (text, numbers, has ₹) + Plus Jakarta Sans (headings): bundled via @fontsource, no third-party requests */
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', var(--font-sans);
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* modular scale ~1.2-1.25 (typography-scale skill): caption 12 · small 14 · body 16 · h4 18 · h3 20 · h2 24 · h1-mobile 28 · h1 32 · display 40 */
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem;
+  --text-2xl: 1.5rem; --text-3xl: 1.75rem; --text-4xl: 2rem; --text-5xl: 2.5rem;
+  /* semantic type roles: components use these, not raw sizes */
+  --type-display: var(--text-5xl); --type-h1: var(--text-4xl); --type-h1-mobile: var(--text-3xl); --type-h2: var(--text-2xl);
+  --type-h3: var(--text-xl); --type-h4: var(--text-lg); --type-body: var(--text-md); --type-small: var(--text-sm); --type-caption: var(--text-xs);
+  --measure: 70ch; /* readable-measure skill: 45-75 characters per line */
+  --leading-tight: 1.2; --leading-snug: 1.35; --leading-normal: 1.5;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+  --tracking-tight: -0.015em; --tracking-wide: 0.06em;
+
+  /* ---- space: 4px base ---- */
+  --space-0: 0; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+
+  /* ---- radius, border, elevation, layers ---- */
+  --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px; --radius-full: 999px;
+  --border-width: 1px;
+  --z-sticky: 10; --z-drawer: 40; --z-overlay: 30; --z-toast: 50;
+
+  /* ---- motion ---- */
+  --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 280ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* motion-system vocabulary: decelerate = entering, accelerate = leaving, standard = moving between states */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); --ease-decelerate: cubic-bezier(0, 0, 0.2, 1); --ease-accelerate: cubic-bezier(0.3, 0, 1, 0.3);
+
+  /* ---- layout ---- */
+  --sidebar-width: 248px; --content-max: 1280px; --topbar-height: 56px;
+  --target-min: 40px; /* raised to 44px on touch screens */
+}
+@media (pointer: coarse) { :root { --target-min: 44px; } }
+
+/* ---------- alias tokens: LIGHT (default) ---------- */
+:root, [data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: #ffffff;                 /* pure white: maximum daylight clarity */
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-subtle: var(--gray-50);  /* #FAFAF9 */
+  --bg-surface-hover: var(--gray-100);  /* #F5F5F4 */
+  --border-hairline: var(--gray-200);   /* #E7E5E4 */
+  --border-strong: var(--gray-300);
+  --border-input: #8f8781;              /* 3:1 on white: input outlines must be visible */
+
+  --color-text: var(--gray-900);        /* #1C1917 warm near-black */
+  --color-text-secondary: var(--gray-600);
+  --color-text-muted: #6b645f;          /* 4.5:1 even on hover rows */
+  --color-text-inverse: var(--gray-0);
+
+  --color-action: var(--brand-700);     /* #C2410C, white text 5.2:1 */
+  --color-action-hover: var(--brand-800);
+  --color-action-text: var(--gray-0);
+  --color-action-subtle: var(--brand-50);
+  --color-action-subtle-text: var(--brand-800);
+  --color-link: var(--brand-800);
+  --color-focus: var(--brand-600);
+
+  --color-success-bg: var(--green-50); --color-success-border: var(--green-300); --color-success-text: var(--green-800); --color-success: var(--green-700);
+  --color-warning-bg: var(--yellow-50); --color-warning-border: var(--yellow-300); --color-warning-text: var(--yellow-800); --color-warning: var(--yellow-700);
+  --color-danger-bg: var(--rose-50); --color-danger-border: var(--rose-300); --color-danger-text: var(--rose-800); --color-danger: var(--rose-700); --color-danger-hover: var(--rose-800);
+  --color-info-bg: var(--blue-50); --color-info-border: var(--blue-300); --color-info-text: var(--blue-800); --color-info: var(--blue-700);
+  --color-accent-bg: var(--violet-100); --color-accent-text: var(--violet-700);
+
+  /* sidebar: a warm off-white panel beside the white page (figure-ground), split by a hairline */
+  --bg-sidebar: var(--gray-50);
+  --color-nav-border: var(--gray-200);
+  --color-nav-text: var(--gray-600);
+  --color-nav-text-hover: var(--gray-900);
+  --color-nav-text-active: var(--brand-800);
+  --color-nav-item-hover: var(--gray-100);
+  --color-nav-item-active: var(--brand-100);
+  --color-nav-indicator: var(--brand-600);
+  --color-nav-heading: #6b645f;
+  --color-avatar-bg: var(--brand-100);
+  --color-avatar-text: var(--brand-800);
+  --color-online: #16a34a;
+  --color-offline: var(--gray-400);
+
+  /* warm-tinted, soft elevation */
+  --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.05);
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.06), 0 1px 3px rgba(28, 25, 23, 0.04);
+  --shadow-md: 0 2px 4px rgba(28, 25, 23, 0.05), 0 8px 20px rgba(28, 25, 23, 0.07);
+  --shadow-lg: 0 12px 36px rgba(28, 25, 23, 0.18);
+  --shadow-action: 0 1px 2px rgba(154, 52, 18, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --bg-overlay: rgba(28, 25, 23, 0.45);
+
+  /* fixed-meaning fills (same idea in both themes) */
+  --bg-hero: radial-gradient(110% 85% at 0% 0%, #9a3412 0%, transparent 62%), radial-gradient(80% 60% at 30% 108%, #c2410c 0%, transparent 70%), radial-gradient(60% 50% at 100% 50%, #431407 0%, transparent 70%), var(--gray-950);
+  --text-on-hero: #ffffff; --text-on-hero-muted: #e7e5e4; --color-on-hero-accent: var(--brand-300);
+  --bg-brand-mark: linear-gradient(135deg, var(--brand-500), var(--brand-800));
+  --color-selection: var(--brand-200);
+  --bg-wa-bubble: #dcf8c6; --text-wa-bubble: var(--gray-900);
+  --color-veg: #15803d; --color-nonveg: var(--red-700); --bg-food-mark: #ffffff;
+  --color-text-on-solid: #ffffff;
+  --color-toast-icon: #4ade80;
+  --bg-toast: var(--gray-900); --text-toast: #fafaf9;
+}
+
+/* ---------- alias tokens: DARK (redesigned, not inverted: desaturated saffron, lighter surfaces for elevation) ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: var(--gray-950);
+  --bg-surface: var(--gray-900);
+  --bg-surface-elevated: var(--gray-850);
+  --bg-surface-subtle: #161311;
+  --bg-surface-hover: var(--gray-800);
+  --border-hairline: #332d29;
+  --border-strong: var(--gray-700);
+  --border-input: var(--gray-500);       /* 3:1 on dark surfaces */
+
+  --color-text: #f1ede9;             /* off-white, not pure white */
+  --color-text-secondary: #d6d0ca;
+  --color-text-muted: #a8a29e;
+  --color-text-inverse: var(--gray-950);
+
+  --color-action: #f59e5b;           /* saffron, desaturated for dark: dark text on it */
+  --color-action-hover: var(--brand-300);
+  --color-action-text: var(--gray-950);
+  --color-action-subtle: rgba(251, 146, 60, 0.14);
+  --color-action-subtle-text: var(--brand-300);
+  --color-link: var(--brand-300);
+  --color-focus: var(--brand-400);
+
+  --color-success-bg: rgba(74, 222, 128, 0.1); --color-success-border: rgba(74, 222, 128, 0.35); --color-success-text: #86efac; --color-success: #4ade80;
+  --color-warning-bg: rgba(250, 204, 21, 0.1); --color-warning-border: rgba(250, 204, 21, 0.35); --color-warning-text: #fde047; --color-warning: #facc15;
+  --color-danger-bg: rgba(251, 113, 133, 0.1); --color-danger-border: rgba(251, 113, 133, 0.4); --color-danger-text: #fda4af; --color-danger: #fb7185; --color-danger-hover: #fda4af;
+  --color-info-bg: rgba(96, 165, 250, 0.1); --color-info-border: rgba(96, 165, 250, 0.35); --color-info-text: #93c5fd; --color-info: #60a5fa;
+  --color-accent-bg: rgba(196, 181, 253, 0.12); --color-accent-text: #c4b5fd;
+
+  --bg-sidebar: #171412;
+  --color-nav-border: #332d29;
+  --color-nav-text: #d6d0ca;
+  --color-nav-text-hover: #ffffff;
+  --color-nav-text-active: #ffffff;
+  --color-nav-item-hover: rgba(255, 255, 255, 0.05);
+  --color-nav-item-active: rgba(251, 146, 60, 0.16);
+  --color-nav-indicator: var(--brand-400);
+  --color-nav-heading: #a8a29e;
+  --color-avatar-bg: rgba(251, 146, 60, 0.2);
+  --color-avatar-text: var(--brand-200);
+  --color-online: #4ade80;
+  --color-offline: var(--gray-500);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --shadow-action: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --bg-overlay: rgba(0, 0, 0, 0.6);
+  --bg-wa-bubble: #144d37; --text-wa-bubble: #e9fbe5;
+  --color-text-on-solid: var(--gray-950);
+  --color-toast-icon: var(--green-700);
+  --bg-toast: #f1ede9; --text-toast: var(--gray-900);
+  --color-selection: rgba(251, 146, 60, 0.35);
+}

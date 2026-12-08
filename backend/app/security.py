@@ -22,16 +22,29 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_session_token(user_id: UUID, restaurant_id: UUID | None, token_version: int) -> str:
+def create_session_token(
+    user_id: UUID, restaurant_id: UUID | None, token_version: int, login_at: int | None = None
+) -> str:
+    """`lt` = when the user logged in (epoch seconds); renewals keep it, so SESSION_MAX_DAYS is a hard cap."""
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "rid": str(restaurant_id) if restaurant_id else None,
         "tv": token_version,
+        "lt": login_at or int(now.timestamp()),
         "iat": now,
         "exp": now + timedelta(minutes=settings.JWT_EXPIRE_MINUTES),
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+
+
+def renewal_due(claims: dict) -> bool:
+    """True when an accepted session should get a fresh cookie (sliding expiry, within the absolute cap)."""
+    now = datetime.now(UTC).timestamp()
+    issued = claims.get("iat", 0)
+    login_at = claims.get("lt", issued)
+    return (now - issued > settings.SESSION_RENEW_AFTER_MINUTES * 60
+            and now - login_at < settings.SESSION_MAX_DAYS * 86400)
 
 
 def decode_session_token(token: str) -> dict:

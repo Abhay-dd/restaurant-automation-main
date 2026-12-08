@@ -36,5 +36,11 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
+        if exc.status_code == 404 and exc.detail == "Not Found":
+            # No such route (not a missing record): usually a backend started before the code was updated.
+            return JSONResponse(status_code=404, content=_body(
+                "ROUTE_NOT_FOUND",
+                "The server does not have this feature. If the code was just updated, restart the backend.",
+            ))
         code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(exc.status_code, "HTTP_ERROR")
         return JSONResponse(status_code=exc.status_code, content=_body(code, str(exc.detail)))

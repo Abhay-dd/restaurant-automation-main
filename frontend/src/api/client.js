@@ -23,7 +23,15 @@ client.interceptors.response.use(
 )
 
 export const errorMessage = (err) => {
-  const error = err.response?.data?.error
+  if (!err.response) return 'Cannot reach the server. Is the backend running (uv run python -m app)?'
+  const error = err.response.data?.error
+  if (!error && err.response.status >= 500) {
+    return 'The server hit an error or is not running on port 8000. If it is running, check its terminal; after an update, run: uv run alembic upgrade head'
+  }
+  // A route that does not exist: the running backend is older than this screen.
+  if (err.response.status === 404 && (error?.code === 'ROUTE_NOT_FOUND' || error?.message === 'Not Found')) {
+    return 'The backend is out of date for this screen. Stop it and start it again (uv run python -m app), then reload.'
+  }
   if (error?.details?.length) return error.details.map((d) => `${d.field}: ${d.message}`).join(', ')
   return error?.message || err.message || 'Something went wrong'
 }

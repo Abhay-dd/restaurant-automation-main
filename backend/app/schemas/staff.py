@@ -43,4 +43,13 @@ class StaffOut(Out):
     active: bool
     on_duty: bool
     on_duty_changed_at: datetime | None
+    last_login_at: datetime | None = None
     created_at: datetime
+
+
+class ShiftOut(Out):
+    user_id: UUID
+    name: str
+    status: str
+    changed_by: UUID | None
+    changed_at: datetime

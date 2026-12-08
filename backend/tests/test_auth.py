@@ -210,3 +210,22 @@ async def test_password_reset_by_manager_drops_session(world, login):
     r = await manager.post(f"/api/v1/staff/{uid}/reset-password", json={"password": "reset-pass-1"})
     assert r.status_code == 204
     assert (await waiter.get(ME)).status_code == 401
+
+
+async def test_edit_own_profile(world, login, anon):
+    c = await login("A", "waiter")
+    r = await c.patch("/api/v1/auth/me", json={"name": "Waiter Raju", "phone": "99999 88888"})
+    assert r.status_code == 200 and r.json()["user"]["name"] == "Waiter Raju"
+    assert (await c.get("/api/v1/auth/me")).json()["user"]["phone"] == "9999988888"
+    r = await anon.post("/api/v1/auth/login", json={"identifier": "9999988888", "password": "password123",
+                                                    "restaurant_slug": "rest-a"})
+    assert r.status_code == 200
+    r = await c.patch("/api/v1/auth/me", json={"phone": world.phones[("A", "kitchen")]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "PHONE_TAKEN"
+    assert (await c.patch("/api/v1/auth/me", json={"role": "owner"})).status_code == 422
+
+
+async def test_unknown_route_says_restart(anon):
+    r = await anon.get("/api/v1/no-such-feature")
+    assert r.status_code == 404 and r.json()["error"]["code"] == "ROUTE_NOT_FOUND"
+    assert "restart the backend" in r.json()["error"]["message"]

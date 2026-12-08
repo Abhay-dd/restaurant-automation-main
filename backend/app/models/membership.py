@@ -17,8 +17,11 @@ class Role(enum.StrEnum):
     owner = "owner"
 
 
-# Roles a manager may create or edit (owners can manage every staff role).
+# Who creates whom (blueprint §3.2): Owner -> Manager, Manager -> Cashier, Kitchen, Waiter.
+# Owners are created by the super admin together with the restaurant.
 MANAGER_MANAGEABLE = {Role.waiter, Role.kitchen, Role.cashier}
+OWNER_MANAGEABLE = {Role.manager, *MANAGER_MANAGEABLE}
+FLOOR_ROLES = MANAGER_MANAGEABLE
 
 
 class Membership(UUIDPk, Timestamps, Base):
