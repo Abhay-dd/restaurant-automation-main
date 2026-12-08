@@ -1,10 +1,12 @@
+import os
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 SSL_MODES = {"", "disable", "require", "verify-ca", "verify-full"}
+DEV_JWT_SECRET = "dev-secret-change-me-dev-secret-change-me"
 
 
 class Settings(BaseSettings):
@@ -15,6 +17,9 @@ class Settings(BaseSettings):
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     RELOAD: bool = False  # auto-restart on code changes (dev)
+    # Behind a reverse proxy (Render, nginx): trust X-Forwarded-For/-Proto from these addresses ("*" = any; use it
+    # only where the proxy is the sole way in, as on Render). Local default: only this machine.
+    FORWARDED_ALLOW_IPS: str = "127.0.0.1"
 
     # Database connection parts (from .env). The URL is built below, never stored.
     DB_HOST: str = "localhost"
@@ -27,7 +32,7 @@ class Settings(BaseSettings):
     # "verify-ca" / "verify-full" to also check the server certificate. Applied to the app and to Alembic.
     DB_SSL: str = ""
 
-    JWT_SECRET: str = "dev-secret-change-me-dev-secret-change-me"
+    JWT_SECRET: str = DEV_JWT_SECRET
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 12 * 60
     # Sliding session: an active user's cookie is renewed when it is older than SESSION_RENEW_AFTER_MINUTES, so a
@@ -77,6 +82,18 @@ class Settings(BaseSettings):
     # app secret Meta signs every callback with (X-Hub-Signature-256). Empty secret -> webhooks are refused.
     WHATSAPP_VERIFY_TOKEN: str = ""
     WHATSAPP_APP_SECRET: str = ""
+
+    @model_validator(mode="after")
+    def _production_checks(self) -> "Settings":
+        # Secure cookies mean a real (https) deployment: refuse to start with the public dev secret, since anyone
+        # could then sign session tokens.
+        if self.COOKIE_SECURE and self.JWT_SECRET == DEV_JWT_SECRET:
+            raise ValueError("JWT_SECRET is still the development default while COOKIE_SECURE=true. "
+                             "Set a long random JWT_SECRET (e.g. `openssl rand -hex 32`). Server not started.")
+        # Render routes traffic to the PORT it sets and needs the server on all interfaces, not just localhost.
+        if os.environ.get("RENDER") and self.HOST in ("127.0.0.1", "localhost"):
+            self.HOST = "0.0.0.0"
+        return self
 
     @field_validator("DB_SSL")
     @classmethod

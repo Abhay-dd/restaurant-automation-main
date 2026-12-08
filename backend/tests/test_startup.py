@@ -108,3 +108,35 @@ def test_ssl_setting_adds_the_right_parameter_for_each_driver():
         assert "?" not in s.database_url and "?" not in s.sync_database_url  # local Docker: no SSL
     with pytest.raises(ValidationError):
         Settings(**parts, DB_SSL="yes")
+
+
+def test_refuses_dev_jwt_secret_with_secure_cookies():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.config import DEV_JWT_SECRET, Settings
+
+    with pytest.raises(ValidationError, match="JWT_SECRET is still the development default"):
+        Settings(COOKIE_SECURE=True, JWT_SECRET=DEV_JWT_SECRET)
+    assert Settings(COOKIE_SECURE=True, JWT_SECRET="a-real-secret-" * 4).COOKIE_SECURE
+    assert Settings(COOKIE_SECURE=False, JWT_SECRET=DEV_JWT_SECRET)  # local development is fine
+
+
+def test_render_listens_on_all_interfaces_and_its_port(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("PORT", "10000")
+    s = Settings(HOST="127.0.0.1")
+    assert (s.HOST, s.PORT) == ("0.0.0.0", 10000)
+    monkeypatch.delenv("RENDER")
+    assert Settings(HOST="127.0.0.1").HOST == "127.0.0.1"  # locally: this machine only
+
+
+def test_server_trusts_forwarded_headers_from_configured_proxies(monkeypatch):
+    import app.__main__ as entry
+    from app.config import Settings
+
+    monkeypatch.setattr(entry, "settings", Settings(FORWARDED_ALLOW_IPS="*"))
+    opts = entry.server_options()
+    assert opts["proxy_headers"] is True and opts["forwarded_allow_ips"] == "*"

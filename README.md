@@ -107,6 +107,8 @@ Errors always look like `{"error": {"code": "...", "message": "..."}}`.
 
 ## Getting started
 
+Going online (Render + Vercel + Supabase): see [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ### 1. Database: Postgres in Docker Desktop
 You run Postgres yourself in Docker Desktop. The app needs one database, `restaurant`, with the `postgres` user. To create the container from a terminal (once):
 ```bash
